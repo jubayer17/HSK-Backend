@@ -1,21 +1,20 @@
 targetScope = 'resourceGroup'
 
-param location string = resourceGroup().location
+// Data residency: deploy into Germany West Central.
+param location string = 'germanywestcentral'
 param appName string
-param containerImage string
 param keyVaultName string
 param databaseSecretName string
 param emailSecretName string
 param emailSenderAddress string
-param registryName string = ''
 
-// Final decision: EP1 (3.5 GB minimum), not a Consumption plan, for memory-heavy PDF processing.
+// Windows Consumption (Y1): code-only, free monthly grant, honours WEBSITE_TIME_ZONE for the Berlin timers.
 resource plan 'Microsoft.Web/serverfarms@2024-04-01' = {
-  name: '${appName}-ep1'
+  name: '${appName}-plan'
   location: location
-  kind: 'elastic'
-  sku: { name: 'EP1', tier: 'ElasticPremium', capacity: 1 }
-  properties: { reserved: true }
+  kind: 'functionapp'
+  sku: { name: 'Y1', tier: 'Dynamic' }
+  properties: { reserved: false }
 }
 
 resource storage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
@@ -34,25 +33,28 @@ resource insights 'Microsoft.Insights/components@2020-02-02' = {
 }
 
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = { name: keyVaultName }
-resource registry 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = if (!empty(registryName)) { name: registryName }
+
+// Consumption keeps app content on an Azure Files share, which only accepts a key.
+var contentConnection = 'DefaultEndpointsProtocol=https;AccountName=${storage.name};EndpointSuffix=${environment().suffixes.storage};AccountKey=${storage.listKeys().keys[0].value}'
 
 resource app 'Microsoft.Web/sites@2024-04-01' = {
   name: appName
   location: location
-  kind: 'functionapp,linux,container'
+  kind: 'functionapp'
   identity: { type: 'SystemAssigned' }
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
     siteConfig: {
-      linuxFxVersion: 'DOCKER|${containerImage}'
-      acrUseManagedIdentityCreds: !empty(registryName)
-      alwaysOn: true
+      netFrameworkVersion: 'v8.0'
+      use32BitWorkerProcess: false
       ftpsState: 'Disabled'
       minTlsVersion: '1.2'
       appSettings: [
         { name: 'FUNCTIONS_EXTENSION_VERSION', value: '~4' }
         { name: 'FUNCTIONS_WORKER_RUNTIME', value: 'dotnet-isolated' }
+        { name: 'WEBSITE_CONTENTAZUREFILECONNECTIONSTRING', value: contentConnection }
+        { name: 'WEBSITE_CONTENTSHARE', value: toLower(appName) }
         { name: 'AzureWebJobsStorage__accountName', value: storage.name }
         { name: 'AzureWebJobsStorage__credential', value: 'managedidentity' }
         { name: 'Storage__BlobServiceUri', value: storage.properties.primaryEndpoints.blob }
@@ -65,8 +67,7 @@ resource app 'Microsoft.Web/sites@2024-04-01' = {
         { name: 'Email__Mode', value: 'Azure' }
         { name: 'Email__ConnectionString', value: '@Microsoft.KeyVault(SecretUri=${vault.properties.vaultUri}secrets/${emailSecretName}/)' }
         { name: 'Email__From', value: emailSenderAddress }
-        { name: 'WEBSITE_TIME_ZONE', value: 'Europe/Berlin' }
-        { name: 'TZ', value: 'Europe/Berlin' }
+        { name: 'WEBSITE_TIME_ZONE', value: 'W. Europe Standard Time' }
         { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: insights.properties.ConnectionString }
       ]
     }
@@ -91,15 +92,6 @@ resource secretAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
     principalId: app.identity.principalId
     principalType: 'ServicePrincipal'
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
-  }
-}
-resource registryAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(registryName)) {
-  name: guid(registry!.id, app.id, 'pull')
-  scope: registry
-  properties: {
-    principalId: app.identity.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
   }
 }
 
