@@ -142,7 +142,7 @@ public sealed class AuthService(
     public async Task SeedUsersAsync(CancellationToken ct)
     {
         await using var c = await db.OpenAsync(ct);
-        if (await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.app_user") > 0) return;
+        if (await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.app_user WHERE username <> 'system.autorun'") > 0) return;
         foreach (var u in options.Value.SeedUsers.Where(u => u.Username.Length > 0 && u.Password.Length >= 4))
         {
             if (!Enum.TryParse<Role>(u.Role, out var role)) continue;

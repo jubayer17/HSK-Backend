@@ -143,7 +143,7 @@ public sealed partial class DatabaseTests(SqlServerFixture sql)
         await new DbMigrator(Options.Create(new DatabaseOptions { ConnectionString = e.ConnectionString }), NullLogger<DbMigrator>.Instance).MigrateAsync();
 
         await using var c = await e.Db.OpenAsync();
-        Assert.Equal(6, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.SchemaVersions"));
+        Assert.Equal(7, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.SchemaVersions"));
         Assert.Equal(117, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.room_inventory WHERE hotel_id = 2"));
         Assert.Equal(123, await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM dbo.room_inventory WHERE hotel_id = 1"));
     }
@@ -446,7 +446,7 @@ public sealed partial class DatabaseTests(SqlServerFixture sql)
         var e = await CreateAsync();
         var audit = new SqlAuditLog();
         var closes = new HousekeepingParser.Operations.DailyCloseService(e.Db, new HousekeepingParser.Operations.RoomCheckService(e.Db, audit, e.Clock), audit, e.Clock);
-        var settings = new HousekeepingParser.Operations.SettingsService(e.Db, audit);
+        var settings = new HousekeepingParser.Operations.SettingsService(e.Db, audit, e.Clock);
         var s = await settings.GetAsync(default);
         await settings.SaveAsync(e.Director, s with
         {
@@ -486,7 +486,7 @@ public sealed partial class DatabaseTests(SqlServerFixture sql)
         var e = await CreateAsync();
         var audit = new SqlAuditLog();
         var closes = new HousekeepingParser.Operations.DailyCloseService(e.Db, new HousekeepingParser.Operations.RoomCheckService(e.Db, audit, e.Clock), audit, e.Clock);
-        var settings = new HousekeepingParser.Operations.SettingsService(e.Db, audit);
+        var settings = new HousekeepingParser.Operations.SettingsService(e.Db, audit, e.Clock);
         var s = await settings.GetAsync(default);
         await settings.SaveAsync(e.Director, s with
         {
@@ -554,7 +554,7 @@ public sealed partial class DatabaseTests(SqlServerFixture sql)
         var checks = new HousekeepingParser.Operations.RoomCheckService(e.Db, audit, e.Clock);
         var closes = new HousekeepingParser.Operations.DailyCloseService(e.Db, checks, audit, e.Clock);
         var moves = new HousekeepingParser.Operations.RoomMoveService(e.Db, audit, e.Clock);
-        var settings = new HousekeepingParser.Operations.SettingsService(e.Db, audit);
+        var settings = new HousekeepingParser.Operations.SettingsService(e.Db, audit, e.Clock);
         var s = await settings.GetAsync(default);
         await settings.SaveAsync(e.Director, s with
         {

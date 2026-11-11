@@ -11,8 +11,19 @@ using Microsoft.Extensions.Logging;
 
 namespace HousekeepingParser.Functions;
 
-public sealed class RunFunctions(Api api, IRunService runs, ILogger<RunFunctions> log)
+public sealed class RunFunctions(Api api, IRunService runs, IAutoRunService autoRun, ILogger<RunFunctions> log)
 {
+    /// <summary>Q8: daily 06:55 Berlin, process the Opera inbox when the Director enabled it.</summary>
+    [Function("AutoMorningRun")]
+    public async Task AutoMorningRun([TimerTrigger("0 55 6 * * *")] TimerInfo timer, [DurableClient] DurableTaskClient durable, FunctionContext ctx)
+    {
+        var outcome = await autoRun.CreateRunAsync(ctx.CancellationToken);
+        if (outcome.RunId is not { } runId) return;
+        var instanceId = await durable.ScheduleNewOrchestrationInstanceAsync(
+            nameof(MorningRunOrchestration.MorningRun), runId, new StartOrchestrationOptions(runId.ToString("N")), ctx.CancellationToken);
+        await runs.SetInstanceAsync(runId, instanceId, ctx.CancellationToken);
+    }
+
     /// <summary>Multipart: "files" (2 PDFs), "requests" (JSON array), "confirmed" = "true". Plan name: phase1-start.</summary>
     [Function("RunStart")]
     public Task<IActionResult> Start(

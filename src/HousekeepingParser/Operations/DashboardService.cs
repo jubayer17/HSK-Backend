@@ -79,8 +79,12 @@ public sealed class DashboardService(IDbConnectionFactory db, ISettingsService s
         var (from, to) = DashboardMath.Range(timeframe, date ?? today, today);
         var hotels = hotel is { } only ? new[] { only } : Order;
         var hotelParam = (byte?)hotel;
-        var p = (await settings.GetAsync(ct)).Prices;
-        var pricesSet = hotels.All(h => p.Room(h) is not null);
+        var current = await settings.GetAsync(ct);
+        // Effective-dated prices: each day uses the price valid on that day.
+        var book = await settings.PriceBookAsync(ct);
+        var pricesSet = true;
+        for (var day = from; day <= to; day = day.AddDays(1))
+            pricesSet &= hotels.All(h => book.On(day).Room(h) is not null);
 
         await using var c = await db.OpenAsync(ct);
         var cmd = (string sql, object args) => new CommandDefinition(sql, args, cancellationToken: ct);
@@ -178,6 +182,7 @@ public sealed class DashboardService(IDbConnectionFactory db, ISettingsService s
             if (isActual) confirmed++;
             decimal dayCost = 0;
             var dayRooms = 0;
+            var p = book.On(d);
             var anyData = false;
 
             foreach (var h in hotels)
@@ -246,13 +251,29 @@ public sealed class DashboardService(IDbConnectionFactory db, ISettingsService s
 
         // The chart keeps signed daily figures; the period check total follows the same weekly ledger as reports.
         checksBilled = WeeklyBillingService.Aggregate(billingDays).Sum(w => w.BillableChecks);
+        if (current.CarryOver)
+        {
+            // Q4: same carry-over as the stored ledger, applied per period in the range.
+            var ledger = await WeeklyBillingService.LoadAsync(c, from, to);
+            checksBilled = billingDays
+                .GroupBy(b => (b.Hotel, Week: WeeklyBillingService.Monday(b.Date), b.Date.Month))
+                .Sum(g =>
+                {
+                    var carryIn = ledger.FirstOrDefault(l => l.Hotel == g.Key.Hotel && l.WeekStart == g.Key.Week && l.From.Month == g.Key.Month)?.CarryIn ?? 0;
+                    return Math.Max(0, g.Sum(x => x.Checks) - g.Sum(x => x.Allowance) - carryIn);
+                });
+        }
 
         // ---------- room moves ----------
         var roomMoves = moves.Count(m => m.MoveDate >= from && m.MoveDate <= to);
         var internalRooms = moves.Count(m => m.CleanedByType == "HotelEmployee"
             && DashboardMath.CleanedOn(m.MoveDate, m.CleanDate, m.CleanerAvailable) is var on && on >= from && on <= to);
         var movesOpen = today >= from && today <= to ? moves.Count(m => !m.CleanerAvailable && m.CleanDate > today) : 0;
-        decimal? internalCost = p.InternalRoom is { } ir ? DashboardMath.Round2(internalRooms * ir) : null;
+        decimal? internalCost = book.On(to).InternalRoom is null ? null : DashboardMath.Round2(moves
+            .Where(m => m.CleanedByType == "HotelEmployee")
+            .Select(m => DashboardMath.CleanedOn(m.MoveDate, m.CleanDate, m.CleanerAvailable))
+            .Where(on => on >= from && on <= to)
+            .Sum(on => book.On(on).InternalRoom ?? 0));
 
         var anyDayWithData = actualDays > 0 || plannedDays > 0;
         var financials = new DashboardFinancialsDto(

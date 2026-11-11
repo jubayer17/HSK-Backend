@@ -1193,6 +1193,460 @@
         },
         "description": "Saves the property details, prices and email recipients. Director only."
       }
+    },
+    "/settings/prices/{field}/{validFrom}": {
+      "delete": {
+        "tags": [
+          "Settings"
+        ],
+        "summary": "Cancel a scheduled price change",
+        "description": "Only changes that start after today. Director only.",
+        "parameters": [
+          {
+            "name": "field",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "validFrom",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppSettings"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/holidays": {
+      "get": {
+        "tags": [
+          "Holidays"
+        ],
+        "summary": "List public holidays",
+        "description": "Q3. Holidays set the flat-rate pre-fill of new daily closes.",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Holiday"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/holidays/{date}": {
+      "put": {
+        "tags": [
+          "Holidays"
+        ],
+        "summary": "Mark a day as a public holiday",
+        "description": "FLAT_RATE: flat rate applies even at weekends. WAIVER: no flat rate, every check billed. Director only.",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveHolidayRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Holiday"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Holidays"
+        ],
+        "summary": "Remove a holiday",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/room-count-overrides/{date}": {
+      "get": {
+        "tags": [
+          "Room count override"
+        ],
+        "summary": "Overrides for a day",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoomCountOverride"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Room count override"
+        ],
+        "summary": "Set the room total for a hotel and day",
+        "description": "Q5. Replaces the Opera summary total in the daily close and its snapshot. Director only; the day must not be confirmed.",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetRoomCountOverrideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomCountOverride"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/room-count-overrides/{date}/{hotelId}": {
+      "delete": {
+        "tags": [
+          "Room count override"
+        ],
+        "summary": "Remove an override",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "hotelId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1,
+                2
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/follow-up-bookings": {
+      "get": {
+        "tags": [
+          "Follow-up bookings"
+        ],
+        "summary": "List stay extensions",
+        "parameters": [
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FollowUpBooking"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Follow-up bookings"
+        ],
+        "summary": "Extend a stay",
+        "description": "Q9. Moves the check-out date of the current stay. With newRoomNo the guest changes room: a Red room-move clean is booked and the rhythm stays frozen.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewFollowUpBookingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FollowUpBooking"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "List sign-in accounts",
+        "description": "Director only.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserAccount"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Create a sign-in account",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/users/{id}": {
+      "put": {
+        "tags": [
+          "Accounts"
+        ],
+        "summary": "Update a sign-in account",
+        "description": "Deactivation, a role change or a new password ends the account's open sessions. At least one active Director remains.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Id"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveUserRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2376,6 +2830,26 @@
               "outbox"
             ],
             "description": "Read-only. `azure` and `smtp` send live; `outbox` only saves a local copy."
+          },
+          "carryOver": {
+            "type": "boolean",
+            "description": "Q4: unused flat-rate checks move into the next billing period."
+          },
+          "scheduledPrices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PriceChange"
+            },
+            "description": "Read-only. Price changes that start after today."
+          },
+          "defaultPricesValidFrom": {
+            "type": "string",
+            "format": "date",
+            "description": "Read-only. 1st of next month."
+          },
+          "autoRun": {
+            "type": "boolean",
+            "description": "Q8: at 06:55 the PDFs in the opera-inbox blob container start the morning run."
           }
         }
       },
@@ -2407,6 +2881,18 @@
             "$ref": "#/components/schemas/Recipients"
           },
           "confirmed": {
+            "type": "boolean"
+          },
+          "carryOver": {
+            "type": "boolean"
+          },
+          "pricesValidFrom": {
+            "type": "string",
+            "format": "date",
+            "nullable": true,
+            "description": "First day new prices apply; not before today. Default: 1st of next month."
+          },
+          "autoRun": {
             "type": "boolean"
           }
         }
@@ -2444,6 +2930,12 @@
             "type": "integer"
           },
           "billableChecks": {
+            "type": "integer"
+          },
+          "carryIn": {
+            "type": "integer"
+          },
+          "carryOut": {
             "type": "integer"
           }
         }
@@ -2617,6 +3109,294 @@
             "items": {
               "$ref": "#/components/schemas/EmailLogEntry"
             }
+          }
+        }
+      },
+      "PriceChange": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Field name in Prices"
+          },
+          "validFrom": {
+            "type": "string",
+            "format": "date"
+          },
+          "price": {
+            "type": "number",
+            "nullable": true
+          }
+        }
+      },
+      "Holiday": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "label": {
+            "type": "string"
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "FLAT_RATE",
+              "WAIVER"
+            ]
+          }
+        }
+      },
+      "SaveHolidayRequest": {
+        "type": "object",
+        "required": [
+          "confirmed"
+        ],
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "treatment": {
+            "type": "string",
+            "enum": [
+              "FLAT_RATE",
+              "WAIVER"
+            ]
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "RoomCountOverride": {
+        "type": "object",
+        "properties": {
+          "hotelId": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "parsedRooms": {
+            "type": "integer",
+            "nullable": true
+          },
+          "summaryRooms": {
+            "type": "integer",
+            "nullable": true
+          },
+          "overrideRooms": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SetRoomCountOverrideRequest": {
+        "type": "object",
+        "required": [
+          "hotelId",
+          "rooms",
+          "reason",
+          "confirmed"
+        ],
+        "properties": {
+          "hotelId": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "rooms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1000
+          },
+          "reason": {
+            "type": "string"
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "FollowUpBooking": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "hotelId": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "loggedDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "roomNo": {
+            "type": "string"
+          },
+          "arrivalDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "oldDeparture": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "newDeparture": {
+            "type": "string",
+            "format": "date"
+          },
+          "newRoomNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "roomMoveId": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "NewFollowUpBookingRequest": {
+        "type": "object",
+        "required": [
+          "hotelId",
+          "roomNo",
+          "newDeparture",
+          "confirmed"
+        ],
+        "properties": {
+          "hotelId": {
+            "type": "integer",
+            "enum": [
+              1,
+              2
+            ]
+          },
+          "roomNo": {
+            "type": "string"
+          },
+          "newDeparture": {
+            "type": "string",
+            "format": "date"
+          },
+          "newRoomNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "cleanerAvailable": {
+            "type": "boolean"
+          },
+          "cleanedByType": {
+            "type": "string",
+            "enum": [
+              "External",
+              "HotelEmployee"
+            ],
+            "nullable": true
+          },
+          "employeeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "note": {
+            "type": "string",
+            "nullable": true
+          },
+          "confirmed": {
+            "type": "boolean"
+          }
+        }
+      },
+      "UserAccount": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Director",
+              "Operations"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "SaveUserRequest": {
+        "type": "object",
+        "required": [
+          "username",
+          "displayName",
+          "role",
+          "active",
+          "confirmed"
+        ],
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "Director",
+              "Operations"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "password": {
+            "type": "string",
+            "nullable": true,
+            "description": "At least 10 characters. Empty on update keeps the current password."
+          },
+          "confirmed": {
+            "type": "boolean"
           }
         }
       }

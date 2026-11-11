@@ -22,8 +22,8 @@ public interface IRoomMoveService
     Task<IReadOnlyList<RoomMove>> ListAsync(DateOnly? date, CancellationToken ct);
     Task<RoomMove> AddAsync(CurrentUser user, NewRoomMove move, CancellationToken ct);
 
-    /// <summary>Saves the morning upload's moves inside the run-start transaction.</summary>
-    Task InsertAsync(SqlConnection c, SqlTransaction tx, CurrentUser user, NewRoomMove move, DateOnly date, Guid? runId);
+    /// <summary>Saves a move inside the caller's transaction; returns its id.</summary>
+    Task<Guid> InsertAsync(SqlConnection c, SqlTransaction tx, CurrentUser user, NewRoomMove move, DateOnly date, Guid? runId);
 }
 
 /// <summary>The moved-out room stays Red; without a cleaner it enters Liegezimmer and is scheduled for tomorrow.</summary>
@@ -72,8 +72,8 @@ public sealed class RoomMoveService(IDbConnectionFactory db, IAuditLog audit, IC
             today, m.CleanerAvailable ? today : today.AddDays(1), user.User.DisplayName, clock.UtcNow);
     }
 
-    public async Task InsertAsync(SqlConnection c, SqlTransaction tx, CurrentUser user, NewRoomMove move, DateOnly date, Guid? runId) =>
-        await InsertCoreAsync(c, tx, user, Validate(move), date, runId);
+    public Task<Guid> InsertAsync(SqlConnection c, SqlTransaction tx, CurrentUser user, NewRoomMove move, DateOnly date, Guid? runId) =>
+        InsertCoreAsync(c, tx, user, Validate(move), date, runId);
 
     private async Task<Guid> InsertCoreAsync(SqlConnection c, SqlTransaction tx, CurrentUser user, NewRoomMove m, DateOnly date, Guid? runId)
     {

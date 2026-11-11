@@ -213,10 +213,16 @@ public sealed class OperationsFunctions(
                     : null,
                 new CloseChecksDto(h.Checks.Pm, h.Checks.Apm, h.Checks.Selbst), h.RoomMoves,
                 new CloseTotalsDto(h.Totals.Gereinigt, h.Totals.Ns, h.Totals.Rk, h.Totals.Ks, h.Totals.Sauber, h.Totals.Liegezimmer, h.Totals.Summe,
-                    h.Totals.ChecksActual, h.Totals.ZuBerechnen), h.OtherFlatRateDays)).ToList(),
+                    h.Totals.ChecksActual, h.Totals.ZuBerechnen), h.OtherFlatRateDays)
+            {
+                Override = h.Override is { } o ? AdminFunctions.ToDto(o) : null,
+            }).ToList(),
             v.Issues.Select(i => new CloseIssueDto(i.Level, (int?)i.Hotel, i.Message)).ToList(),
             v.UpdatedBy, v.UpdatedAtUtc is { } u ? Iso(u) : null, v.ConfirmedBy, v.ConfirmedAtUtc is { } c ? Iso(c) : null,
-            emails.Select(ToDto).ToList());
+            emails.Select(ToDto).ToList())
+        {
+            Holiday = v.Holiday is { } hol ? AdminFunctions.ToDto(hol) : null,
+        };
     }
 
     // ---------- reports ----------
@@ -321,7 +327,7 @@ public sealed class OperationsFunctions(
             model.ConfirmedDays, DateTime.DaysInMonth(model.Month.Year, model.Month.Month), emails)
         {
             Weeks = m.Weeks.Select(w => new WeeklyBillingDto((int)w.Hotel, Date(w.WeekStart), Date(w.From), Date(w.To),
-                w.ConfirmedDays, w.Checks, w.Allowance, w.BillableChecks)).ToList(),
+                w.ConfirmedDays, w.Checks, w.Allowance, w.BillableChecks) { CarryIn = w.CarryIn, CarryOut = w.CarryOut }).ToList(),
         };
     }
 
@@ -358,7 +364,12 @@ public sealed class OperationsFunctions(
             var recipients = MergeRecipients(b.Recipients, current.Recipients);
             var model = new AppSettings(b.Objekt ?? "", b.Kostenstelle ?? "", b.PauschaleChecks, b.PauschaleLabel ?? "", b.EmailEnabled,
                 new Prices(p.RoomNovotel, p.RoomIbis, p.Check, p.Hausdame, p.HausdameAssistenz, p.FloorSupervisor, p.Hausmann, p.ExtraReinigung, p.InternalRoom),
-                recipients);
+                recipients)
+            {
+                CarryOver = b.CarryOver,
+                AutoRun = b.AutoRun,
+                PricesValidFrom = OptionalDate(b.PricesValidFrom),
+            };
             return Api.Ok(ToDto(await settings.SaveAsync(user, model, req.HttpContext.RequestAborted)));
         });
 
@@ -378,7 +389,37 @@ public sealed class OperationsFunctions(
         new PricesDto(s.Prices.RoomNovotel, s.Prices.RoomIbis, s.Prices.Check, s.Prices.Hausdame, s.Prices.HausdameAssistenz, s.Prices.FloorSupervisor,
             s.Prices.Hausmann, s.Prices.ExtraReinigung, s.Prices.InternalRoom),
         s.Recipients.ToDictionary(r => r.Key.ToString(), r => r.Value),
-        email.Transport);
+        email.Transport)
+    {
+        CarryOver = s.CarryOver,
+        AutoRun = s.AutoRun,
+        ScheduledPrices = s.ScheduledPrices.Select(x => new PriceChangeDto(ToPriceField(x.Key), Date(x.ValidFrom), x.Price)).ToList(),
+        DefaultPricesValidFrom = Date(SettingsService.DefaultValidFrom(clock.Today())),
+    };
+
+    /// <summary>Stored price key to the client's field name.</summary>
+    internal static string ToPriceField(string key) => key switch
+    {
+        "price_room_novotel" => "roomNovotel",
+        "price_room_ibis" => "roomIbis",
+        "price_check" => "check",
+        "rate_hausdame" => "hausdame",
+        "rate_hausdame_assistenz" => "hausdameAssistenz",
+        "rate_floor_supervisor" => "floorSupervisor",
+        "rate_hausmann" => "hausmann",
+        "rate_extra_reinigung" => "extraReinigung",
+        "cost_internal_room" => "internalRoom",
+        _ => key,
+    };
+
+    [Function("SettingsPriceChangeCancel")]
+    public Task<IActionResult> SettingsPriceChangeCancel(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = "settings/prices/{field}/{validFrom}")] HttpRequest req, string field, string validFrom) =>
+        api.RunAsync(req, async user =>
+        {
+            var key = SettingsService.PriceKeyNames.FirstOrDefault(k => ToPriceField(k) == field) ?? throw BusinessRuleException.NotFound("Unknown price.");
+            return Api.Ok(ToDto(await settings.CancelPriceChangeAsync(user, key, RequiredDate(validFrom), req.HttpContext.RequestAborted)));
+        });
 
     // ---------- timers ----------
 
@@ -419,9 +460,9 @@ public sealed class OperationsFunctions(
 
     // ---------- parsing ----------
 
-    private static string Date(DateOnly d) => d.ToString("yyyy-MM-dd", Inv);
+    internal static string Date(DateOnly d) => d.ToString("yyyy-MM-dd", Inv);
 
-    private static string Iso(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", Inv);
+    internal static string Iso(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToString("yyyy-MM-ddTHH:mm:ss.fffZ", Inv);
 
     private static string? TimeText(TimeOnly? t) => t?.ToString("HH:mm", Inv);
 
@@ -434,7 +475,7 @@ public sealed class OperationsFunctions(
         return DateOnly.TryParseExact(s, "yyyy-MM-dd", Inv, DateTimeStyles.None, out var d) ? d : throw BusinessRuleException.BadRequest("The date is not valid.");
     }
 
-    private static DateOnly RequiredDate(string s) => OptionalDate(s) ?? throw BusinessRuleException.BadRequest("The date is not valid.");
+    internal static DateOnly RequiredDate(string s) => OptionalDate(s) ?? throw BusinessRuleException.BadRequest("The date is not valid.");
 
     private static DateOnly? OptionalMonth(string? s)
     {

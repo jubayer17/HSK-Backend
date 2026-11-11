@@ -40,7 +40,7 @@ Built for Novotel & ibis budget Münster City.
 | 🗄️ Database | **Azure SQL** (SQL Server in Docker locally) with Dapper |
 | 📦 File storage | **Azure Blob Storage** (Azurite locally) |
 | 📖 PDF reading | **Camelot Stream + PdfPig fallback** (local .NET) |
-| 🖍️ PDF report & marking | **PDFsharp** with the bundled Inter font (swappable for Syncfusion later) |
+| 🖍️ PDF report & marking | **PDFsharp** with the bundled Inter font (Syncfusion is ruled out: blueprint Q7) |
 | 🧪 Tests | xUnit + Testcontainers |
 
 ---
@@ -238,7 +238,8 @@ docker build -t hsk-backend .
 ```
 
 The image contains .NET 8 and the NuGet PDF readers. Java and a JAR download are no longer required.
-See [infra/README.md](infra/README.md) for the Premium EP1 template, Key Vault settings and live-hosting verification.
+The Docker image is for local runs. Azure runs the code on a Windows Consumption plan.
+See [infra/README.md](infra/README.md) for the Consumption template, Key Vault settings and live-hosting verification.
 
 ---
 
@@ -253,11 +254,12 @@ See [infra/README.md](infra/README.md) for the Premium EP1 template, Key Vault s
   These are extraction diagnostics, not proof of field accuracy. The October acceptance gate remains required.
 - **Damaged sample files.** The four sample PDFs had their line endings changed during transfer, which breaks them.
   `PdfBytes.RepairLineEndings` fixes exactly that, and only when needed. Files straight from Opera should be fine.
-- **PDF library.** The client prefers Syncfusion, but its licence isn't settled yet. Drawing goes through
+- **PDF library.** Syncfusion is ruled out (blueprint Q7, free libraries only). Drawing goes through
   `IPdfMarker`, so PDFsharp can be swapped out later.
 - **Sign-in.** Simple username and password for now (hashed with PBKDF2). Stage 2 moves to Microsoft Entra ID.
 - **Phase 1 update:** report sending supports ACS; daily close, PDF reports and dashboards already exist.
-  Follow-up bookings and an automatic 06:55 morning start are outside this update.
+  Follow-up bookings, holidays, room count overrides, carry-over and effective-dated prices: see the change log of 11 November 2026.
+  The automatic 06:55 morning start (Q8) is built and switched off until the client confirms it.
 
 </details>
 

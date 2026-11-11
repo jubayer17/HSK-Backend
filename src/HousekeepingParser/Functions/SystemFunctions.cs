@@ -50,6 +50,8 @@ public sealed class SystemFunctions(IDbConnectionFactory db, IRhythmService rhyt
         var names = await c.ExecuteAsync(
             "UPDATE dbo.room_move SET employee_name = NULL WHERE employee_name IS NOT NULL AND created_at_utc < DATEADD(DAY, -30, SYSUTCDATETIME())");
         var outbox = await blobs.DeleteOlderThanAsync(Containers.Outbox, now.AddDays(-90), ctx.CancellationToken);
+        // Unprocessed inbox PDFs hold guest data: same 30 days as refused PDFs.
+        await blobs.DeleteOlderThanAsync(Containers.OperaInbox, now.AddDays(-30), ctx.CancellationToken);
         log.LogInformation("Retention: {Names} room-move employee names cleared, {Outbox} outbox emails removed", names, outbox);
         log.LogInformation("Retention: {Failed} refused PDFs, {Incoming} stale uploads, {Logs} processing log rows, {Sessions} sessions removed",
             failed, incoming, logs, sessions);

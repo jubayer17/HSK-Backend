@@ -36,6 +36,9 @@ public sealed class MemoryBlobStore : IBlobStore
     }
 
     public Task<int> DeleteOlderThanAsync(string container, DateTimeOffset cutoff, CancellationToken ct) => Task.FromResult(0);
+
+    public Task<IReadOnlyList<string>> ListAsync(string container, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<string>>(Blobs.Keys.Where(k => k.Container == container).Select(k => k.Name).OrderBy(n => n).ToList());
 }
 
 /// <summary>Deterministic pipeline reader: returns the fixture named inside a synthetic PDF.</summary>

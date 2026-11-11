@@ -1,5 +1,23 @@
 # Backend change log
 
+## 11 November 2026 — Consumption hosting and the client's open questions
+
+Based on the client's two documents of 11 November 2026 (founder memo and Phase 1 blueprint).
+
+| Area | Change |
+|---|---|
+| Hosting | `infra/main.bicep` moves from Linux Premium EP1 (~15 EUR/month) to a Windows Consumption plan (Y1), code-only, Germany West Central. Windows keeps the Berlin-time timers (`WEBSITE_TIME_ZONE`). `tools/Test-AzureHosting.ps1` checks for Y1. The OpenDataLoader JAR and licence are removed. |
+| Q3 holidays | `holiday` table and `/holidays` endpoints (Director). A holiday decides the flat-rate pre-fill of a new daily close: `FLAT_RATE` = flat rate even at weekends, `WAIVER` = no flat rate. |
+| Q4 carry-over | `weekly_billing_summary` ledger, rebuilt on every confirm, reopen and carry-over switch. Setting `billing_carry_over` is **off** by default, so the agreed signed amounts stay. When on, unused flat-rate checks reduce the next period; the monthly statement and dashboard use the ledger. |
+| Q5 room count | `room_count_override` table and `/room-count-overrides` endpoints (Director, unconfirmed days only). The override replaces the Opera summary total in the daily close and its snapshot. |
+| Q9 follow-up bookings | `follow_up_booking_log` table and `/follow-up-bookings`. Extends the current stay; a room change books a Red room move and keeps the rhythm frozen at check-in (Q2). No guest names are stored. |
+| Effective-dated prices | `price_schedule` replaces the price keys in `app_setting`. A price change applies from `pricesValidFrom` (default 1st of next month, never in the past); the dashboard prices each day with the price valid on that day. Prices set for the first time apply to all days. Scheduled changes can be cancelled. |
+| Q8 auto-run | Timer at 06:55 Berlin reads the PDFs in the `opera-inbox` blob container and starts the normal morning run as the `system.autorun` account (cannot sign in, hidden from the account list). Setting `auto_run_enabled` is **off** by default. Skipped when today already has a run; rejected files move to `failed-pdf`; inbox PDFs older than 30 days are deleted. |
+| Sign-in accounts | `/users` endpoints (Director): create, rename, change role, deactivate, reset password. Deactivation, role change or new password ends open sessions; at least one active Director remains. |
+
+Migration: `0006_client_confirmations.sql`. Tests: `ClientConfirmationTests` (pure rules and database flows).
+Not done: live Azure deployment (no Azure CLI here). How Opera PDFs reach `opera-inbox` (e.g. Power Automate from a mailbox) is to be agreed with the client.
+
 ## 28 October 2026 — Fix false "Task Sheet Report is missing" rejection
 
 ### What failed and why

@@ -118,7 +118,10 @@ public sealed record CloseTotalsDto(int Gereinigt, int Ns, int Rk, int Ks, int S
 public sealed record CloseHotelDto(
     int HotelId, string RichterStaffName, bool FlatRateDay, int PauschaleChecks, int Sauber, int Abzuege, string Informationen,
     IReadOnlyList<CloseCleanerDto> Cleaners, CloseRoomsDto Rooms, CloseSheetDto? Sheet, CloseChecksDto Checks, int RoomMoves, CloseTotalsDto Totals,
-    int OtherFlatRateDays);
+    int OtherFlatRateDays)
+{
+    public RoomCountOverrideDto? Override { get; init; }
+}
 
 public sealed record CloseIssueDto(string Level, int? HotelId, string Message);
 
@@ -127,7 +130,10 @@ public sealed record EmailLogEntryDto(string Id, string Kind, string Period, IRe
 public sealed record DailyCloseDto(
     string Date, string Status, string Comment, decimal ExtraReinigungHours, IReadOnlyList<CloseSupervisorDto> Supervisors,
     IReadOnlyList<CloseHotelDto> Hotels, IReadOnlyList<CloseIssueDto> Issues, string? UpdatedBy, string? UpdatedAt,
-    string? ConfirmedBy, string? ConfirmedAt, IReadOnlyList<EmailLogEntryDto> Emails);
+    string? ConfirmedBy, string? ConfirmedAt, IReadOnlyList<EmailLogEntryDto> Emails)
+{
+    public HolidayDto? Holiday { get; init; }
+}
 
 public sealed record DailyCloseListItemDto(string Date, string Status, string? ConfirmedBy, string? ConfirmedAt, IReadOnlyDictionary<string, int> Rooms, bool Emailed);
 
@@ -152,7 +158,11 @@ public sealed record MonthlyStatementDto(
 }
 
 public sealed record WeeklyBillingDto(int HotelId, string WeekStart, string From, string To,
-    int ConfirmedDays, int Checks, int Allowance, int BillableChecks);
+    int ConfirmedDays, int Checks, int Allowance, int BillableChecks)
+{
+    public int CarryIn { get; init; }
+    public int CarryOut { get; init; }
+}
 
 public sealed record WeeklyHotelCellsDto(int Zimmer, int Ns, int Rk, int Ks, int Gecheckt, int ZuBerechnen, int Abzuege, int PauschaleDays);
 
@@ -171,13 +181,21 @@ public sealed record PricesDto(
     decimal? RoomNovotel, decimal? RoomIbis, decimal? Check, decimal? Hausdame, decimal? HausdameAssistenz, decimal? FloorSupervisor,
     decimal? Hausmann, decimal? ExtraReinigung, decimal? InternalRoom);
 
+public sealed record PriceChangeDto(string Key, string ValidFrom, decimal? Price);
+
 public sealed record AppSettingsDto(
     string Objekt, string Kostenstelle, int PauschaleChecks, string PauschaleLabel, bool EmailEnabled, PricesDto Prices,
-    IReadOnlyDictionary<string, IReadOnlyList<string>> Recipients, string EmailTransport);
+    IReadOnlyDictionary<string, IReadOnlyList<string>> Recipients, string EmailTransport)
+{
+    public bool CarryOver { get; init; }
+    public bool AutoRun { get; init; }
+    public IReadOnlyList<PriceChangeDto> ScheduledPrices { get; init; } = [];
+    public string DefaultPricesValidFrom { get; init; } = "";
+}
 
 public sealed record SaveSettingsRequest(
     string? Objekt, string? Kostenstelle, int PauschaleChecks, string? PauschaleLabel, bool EmailEnabled, PricesDto? Prices,
-    IReadOnlyDictionary<string, IReadOnlyList<string>>? Recipients, bool Confirmed);
+    IReadOnlyDictionary<string, IReadOnlyList<string>>? Recipients, bool Confirmed, bool CarryOver = false, string? PricesValidFrom = null, bool AutoRun = false);
 
 public sealed record DashboardDayDto(string Date, decimal? ExternalBilling, int Rooms, string Basis);
 
@@ -197,3 +215,24 @@ public sealed record DashboardClosesDto(int Confirmed, int Days, string TodaySta
 public sealed record DashboardMetricsDto(
     string Timeframe, string From, string To, object Hotel, string Basis, DashboardFinancialsDto Financials, DashboardWorkloadDto Workload,
     DashboardQaDto Qa, IReadOnlyList<DashboardDayDto> Days, IReadOnlyList<LogicComparisonDto> LogicComparison, DashboardClosesDto Closes);
+
+// ---------- client confirmations (Q3, Q5, Q9) and sign-in accounts ----------
+
+public sealed record HolidayDto(string Date, string Label, string Treatment);
+
+public sealed record SaveHolidayRequest(string? Label, string? Treatment, bool Confirmed);
+
+public sealed record RoomCountOverrideDto(int HotelId, string Date, int? ParsedRooms, int? SummaryRooms, int OverrideRooms, string Reason, string CreatedBy, string CreatedAt);
+
+public sealed record SetRoomCountOverrideRequest(int HotelId, int Rooms, string? Reason, bool Confirmed);
+
+public sealed record FollowUpBookingDto(
+    string Id, int HotelId, string LoggedDate, string RoomNo, string ArrivalDate, string? OldDeparture, string NewDeparture, string? NewRoomNo,
+    string? RoomMoveId, string CreatedBy, string CreatedAt);
+
+public sealed record NewFollowUpBookingRequest(
+    int HotelId, string? RoomNo, string? NewDeparture, string? NewRoomNo, bool CleanerAvailable, string? CleanedByType, string? EmployeeName, string? Note, bool Confirmed);
+
+public sealed record UserAccountDto(string Id, string Username, string DisplayName, string Role, bool Active, string CreatedAt);
+
+public sealed record SaveUserRequest(string? Username, string? DisplayName, string? Role, bool Active, string? Password, bool Confirmed);

@@ -57,6 +57,11 @@ builder.Services.AddSingleton<IDashboardService, DashboardService>();
 builder.Services.AddSingleton<IBusinessReportRenderer, PdfSharpBusinessReportRenderer>();
 builder.Services.AddSingleton<IEmailSender, EmailSender>();
 builder.Services.AddSingleton<IReportService, ReportService>();
+builder.Services.AddSingleton<IHolidayService, HolidayService>();
+builder.Services.AddSingleton<IRoomCountOverrideService, RoomCountOverrideService>();
+builder.Services.AddSingleton<IFollowUpBookingService, FollowUpBookingService>();
+builder.Services.AddSingleton<IUserAdminService, UserAdminService>();
+builder.Services.AddSingleton<IAutoRunService, AutoRunService>();
 builder.Services.AddSingleton<Api>();
 builder.Services.AddHostedService<StartupTasks>();
 

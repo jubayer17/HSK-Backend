@@ -17,6 +17,9 @@ public sealed record CloseHotelView(CloseHotel Input, CloseSheet? Sheet, CloseCh
 
     /// <summary>Flat-rate days saved for the other days of this Monday–Sunday week.</summary>
     public int OtherFlatRateDays { get; init; }
+
+    /// <summary>Q5: the Director's room total that replaces the Opera summary total.</summary>
+    public RoomCountOverride? Override { get; init; }
 }
 
 public sealed record DailyCloseView(
@@ -31,6 +34,9 @@ public sealed record DailyCloseView(
     string? ConfirmedBy,
     DateTime? ConfirmedAtUtc)
 {
+    /// <summary>Q3: the day is a public holiday.</summary>
+    public Holiday? Holiday { get; init; }
+
     public CloseHotelView Hotel(HotelId id) => Hotels.Single(h => h.Input.Hotel == id);
 }
 
@@ -110,7 +116,7 @@ public sealed class DailyCloseService(IDbConnectionFactory db, IRoomCheckService
                 """
                 UPDATE dbo.daily_close_hotel SET total_rooms_sheet = @total, checks_pm = @Pm, checks_apm = @Apm, checks_selbst = @Selbst
                 WHERE close_id = @closeId AND hotel_id = @hotel
-                """, new { closeId, hotel = (byte)h.Input.Hotel, total = h.Sheet?.Summary.TotalRooms, h.Checks.Pm, h.Checks.Apm, h.Checks.Selbst }, tx);
+                """, new { closeId, hotel = (byte)h.Input.Hotel, total = h.TotalRooms, h.Checks.Pm, h.Checks.Apm, h.Checks.Selbst }, tx);
         }
         await c.ExecuteAsync(
             "UPDATE dbo.daily_close SET status = 'confirmed', confirmed_by = @user, confirmed_at_utc = SYSUTCDATETIME() WHERE close_id = @closeId",
@@ -118,9 +124,10 @@ public sealed class DailyCloseService(IDbConnectionFactory db, IRoomCheckService
         await audit.ConfirmationAsync(c, tx, user, "DAILY_CLOSE_CONFIRM", "daily_close", closeId, new
         {
             date,
-            hotels = view.Hotels.Select(h => new { hotelId = (int)h.Input.Hotel, h.Totals, totalRooms = h.Sheet?.Summary.TotalRooms }),
+            hotels = view.Hotels.Select(h => new { hotelId = (int)h.Input.Hotel, h.Totals, totalRooms = h.TotalRooms, overridden = h.Override is not null }),
             warnings = view.Issues.Where(i => !i.IsError).Select(i => i.Message),
         });
+        await RecomputeLedgerAsync(c, tx);
         await tx.CommitAsync(ct);
         return await LoadAsync(c, null, date);
     }
@@ -141,8 +148,15 @@ public sealed class DailyCloseService(IDbConnectionFactory db, IRoomCheckService
             """, new { closeId, user = user.User.UserId }, tx);
         var clean = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim()[..Math.Min(500, reason.Trim().Length)];
         await audit.DirectorActionAsync(c, tx, user, "DAILY_CLOSE_REOPEN", null, new { date }, clean);
+        await RecomputeLedgerAsync(c, tx);
         await tx.CommitAsync(ct);
         return await LoadAsync(c, null, date);
+    }
+
+    private static async Task RecomputeLedgerAsync(SqlConnection c, SqlTransaction tx)
+    {
+        var carryOver = await c.ExecuteScalarAsync<string?>("SELECT setting_value FROM dbo.app_setting WHERE setting_key = 'billing_carry_over'", transaction: tx);
+        await WeeklyBillingService.RecomputeAsync(c, tx, string.Equals(carryOver, "true", StringComparison.OrdinalIgnoreCase));
     }
 
     // ---------- writing ----------
@@ -263,13 +277,15 @@ public sealed class DailyCloseService(IDbConnectionFactory db, IRoomCheckService
 
         var sheets = new Dictionary<HotelId, CloseSheet?>();
         foreach (var h in Order) sheets[h] = await SheetAsync(c, tx, h, date);
+        var holiday = await HolidayService.FindAsync(c, tx, date);
+        var overrides = await RoomCountOverrideService.LoadAsync(c, tx, date);
 
         CloseInput input;
         var snapshots = new Dictionary<HotelId, (int? Total, CloseChecks? Checks)>();
         if (head is null)
         {
-            var settings = await SettingsService.LoadAsync(c, tx);
-            var flat = date.DayOfWeek is >= DayOfWeek.Monday and <= DayOfWeek.Friday;
+            var settings = await SettingsService.LoadAsync(c, tx, date);
+            var flat = HolidayService.FlatRateDefault(date, holiday);
             var hotels = new List<CloseHotel>();
             foreach (var h in Order)
             {
@@ -349,14 +365,18 @@ public sealed class DailyCloseService(IDbConnectionFactory db, IRoomCheckService
                 """, new { hotel = (byte)h.Hotel, from = weekStart, to = weekStart.AddDays(6), date }, tx);
             views.Add(new CloseHotelView(h, sheets[h.Hotel], counts, moves, DailyCloseMath.Totals(h, counts))
             {
-                TotalRooms = confirmed ? snap.Total : sheets[h.Hotel]?.Summary.TotalRooms,
+                TotalRooms = confirmed ? snap.Total : overrides.TryGetValue(h.Hotel, out var o) ? o.OverrideRooms : sheets[h.Hotel]?.Summary.TotalRooms,
                 OtherFlatRateDays = otherFlat,
+                Override = overrides.GetValueOrDefault(h.Hotel),
             });
         }
         var issues = DailyCloseMath.Issues(input, views.Select(v => (v.Input.Hotel, v.TotalRooms, v.Totals)).ToList(),
             views.ToDictionary(v => v.Input.Hotel, v => v.OtherFlatRateDays));
 
-        return new DailyCloseView(date, head?.Status ?? "new", input, views, issues, head?.UpdatedBy, head?.UpdatedAtUtc, head?.ConfirmedBy, head?.ConfirmedAtUtc);
+        return new DailyCloseView(date, head?.Status ?? "new", input, views, issues, head?.UpdatedBy, head?.UpdatedAtUtc, head?.ConfirmedBy, head?.ConfirmedAtUtc)
+        {
+            Holiday = holiday,
+        };
     }
 
     private static async Task<CloseInput> IncludeUncleanedMovesAsync(SqlConnection c, SqlTransaction? tx, DateOnly date, CloseInput input)

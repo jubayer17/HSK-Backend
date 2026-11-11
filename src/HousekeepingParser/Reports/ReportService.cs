@@ -338,6 +338,12 @@ public sealed class ReportService(
 
         var filled = rows.Where(r => r.Novotel is not null).ToList();
         var weeks = WeeklyBillingService.Month(first, billingDays);
+        if (s.CarryOver)
+        {
+            // Q4: carry-over chains across weeks and months, so the stored ledger decides.
+            await using var ledgerDb = await db.OpenAsync(ct);
+            weeks = WeeklyBillingService.WithLedger(weeks, await WeeklyBillingService.LoadAsync(ledgerDb, first, first.AddMonths(1).AddDays(-1)));
+        }
         // Final decision: monthly billable checks come from weekly totals, not a separate formula.
         MonthlyHotelCells Sum(HotelId hotel, Func<MonthlyRowModel, MonthlyHotelCells?> pick) => new(
             filled.Sum(r => pick(r)!.Zimmer), filled.Sum(r => pick(r)!.Gecheckt), weeks.Where(w => w.Hotel == hotel).Sum(w => w.BillableChecks), filled.Sum(r => pick(r)!.Abzuege));

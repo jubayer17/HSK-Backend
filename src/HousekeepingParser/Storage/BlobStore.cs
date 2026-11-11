@@ -17,7 +17,10 @@ public static class Containers
     /// <summary>Report emails as .eml files (Email:Mode = Outbox).</summary>
     public const string Outbox = "email-outbox";
 
-    public static readonly string[] All = [Incoming, Marked, Archive, Failed, Outbox];
+    /// <summary>Q8: Opera PDFs dropped here are processed by the 06:55 auto-run.</summary>
+    public const string OperaInbox = "opera-inbox";
+
+    public static readonly string[] All = [Incoming, Marked, Archive, Failed, Outbox, OperaInbox];
 }
 
 public sealed class StorageOptions
@@ -39,6 +42,7 @@ public interface IBlobStore
     Task<Stream?> OpenReadAsync(string container, string name, CancellationToken ct);
     Task MoveAsync(string fromContainer, string toContainer, string name, CancellationToken ct);
     Task<int> DeleteOlderThanAsync(string container, DateTimeOffset cutoff, CancellationToken ct);
+    Task<IReadOnlyList<string>> ListAsync(string container, CancellationToken ct);
 }
 
 public sealed class AzureBlobStore : IBlobStore
@@ -87,6 +91,13 @@ public sealed class AzureBlobStore : IBlobStore
         var bytes = (await source.DownloadContentAsync(ct)).Value.Content;
         await Blob(toContainer, name).UploadAsync(bytes, overwrite: true, ct);
         await source.DeleteIfExistsAsync(cancellationToken: ct);
+    }
+
+    public async Task<IReadOnlyList<string>> ListAsync(string container, CancellationToken ct)
+    {
+        var names = new List<string>();
+        await foreach (var item in _service.GetBlobContainerClient(container).GetBlobsAsync(cancellationToken: ct)) names.Add(item.Name);
+        return names;
     }
 
     public async Task<int> DeleteOlderThanAsync(string container, DateTimeOffset cutoff, CancellationToken ct)
